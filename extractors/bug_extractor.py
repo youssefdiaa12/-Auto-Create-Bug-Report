@@ -1,0 +1,156 @@
+"""
+Bug Extractor for extracting linked bugs from Test Cases.
+"""
+
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
+from services.test_case_service import TestCaseService
+
+
+@dataclass
+class Bug:
+    """Data class representing a Bug work item."""
+    id: str
+    title: str
+    state: str
+    severity: str
+    assigned_to: str
+    linked_test_case: str
+    test_suite: str
+
+    def to_dict(self) -> Dict[str, str]:
+        """Convert Bug to dictionary."""
+        return {
+            "id": self.id,
+            "title": self.title,
+            "state": self.state,
+            "severity": self.severity,
+            "assigned_to": self.assigned_to,
+            "linked_test_case": self.linked_test_case,
+            "test_suite": self.test_suite
+        }
+
+
+class BugExtractor:
+    """Extracts bug information from Test Cases in Azure DevOps."""
+
+    # Link types to check for related bugs
+    RELEVANT_LINK_TYPES = [
+        "System.LinkTypes.Related",
+        "System.LinkTypes.Hierarchy",
+        "System.LinkTypes.Dependency"
+    ]
+
+    def __init__(self, test_case_service: TestCaseService):
+        """Initialize the Bug Extractor with a Test Case service."""
+        self.test_case_service = test_case_service
+
+    def extract_from_test_case(
+        self,
+        test_case_id: int,
+        test_case_name: str = "",
+        suite_name: str = ""
+    ) -> List[Bug]:
+        """
+        Extract bugs linked to a specific Test Case.
+
+        Args:
+            test_case_id: The Test Case ID
+            test_case_name: Optional name of the test case
+            suite_name: Optional name of the test suite
+
+        Returns:
+            List of Bug objects linked to the test case
+        """
+        bugs = []
+
+        try:
+            work_item = self.test_case_service.get_work_item(test_case_id)
+        except Exception:
+            return bugs
+
+        relations = work_item.get("relations", [])
+        fields = work_item.get("fields", {})
+
+        for relation in relations:
+            # extract id from the url and check if it's a bug link
+            rel_id = relation.get("rel", "")
+            rel_id = rel_id.split("/")[-1] if "/" in rel_id else rel_id
+            #get work item type from the url and check if it's a bug
+            is_bug = self.test_case_service.get_work_item(rel_id)
+            if is_bug.get("fields", {}).get("System.WorkItemType", "").lower() == "bug":
+                bug_id = self._extract_bug_id(relation["url"])
+                bug = self._fetch_bug_details(
+                    bug_id,
+                    test_case_name or str(test_case_id),
+                    suite_name
+                )
+                if bug:
+                    bugs.append(bug)
+
+        return bugs
+
+    def _is_bug_link(self, relation: Dict[str, Any]) -> bool:
+        """
+        Check if a relation points to a Bug work item.
+
+        Args:
+            relation: The relation dictionary
+
+        Returns:
+            True if the relation is a bug link
+        """
+        url = relation.get("url", "").lower()
+        return "bug" in url
+
+    def _extract_bug_id(self, url: str) -> str:
+        """
+        Extract bug ID from the relation URL.
+
+        Args:
+            url: The relation URL
+
+        Returns:
+            Bug ID as string
+        """
+        return url.split("/")[-1]
+
+    def _fetch_bug_details(
+        self,
+        bug_id: str,
+        linked_test_case: str,
+        test_suite: str
+    ) -> Optional[Bug]:
+        """
+        Fetch detailed information about a bug.
+
+        Args:
+            bug_id: The Bug ID
+            linked_test_case: The linked test case name/ID
+            test_suite: The test suite name
+
+        Returns:
+            Bug object or None if fetch fails
+        """
+        try:
+            work_item = self.test_case_service.get_work_item(int(bug_id))
+            fields = work_item.get("fields", {})
+
+            return Bug(
+                id=bug_id,
+                title=fields.get("System.Title", "Unknown"),
+                state=fields.get("System.State", "Unknown"),
+                severity=fields.get("Microsoft.VSTS.Common.Severity", "Unknown"),
+                assigned_to=self._get_assigned_to(fields),
+                linked_test_case=linked_test_case,
+                test_suite=test_suite
+            )
+        except Exception:
+            return None
+
+    def _get_assigned_to(self, fields: Dict[str, Any]) -> str:
+        """Extract assigned to field from work item fields."""
+        assigned_to = fields.get("System.AssignedTo")
+        if assigned_to:
+            return assigned_to.get("displayName", "Unassigned")
+        return "Unassigned"
