@@ -73,13 +73,32 @@ class BugExtractor:
         fields = work_item.get("fields", {})
 
         for relation in relations:
-            # extract id from the url and check if it's a bug link
-            rel_id = relation.get("rel", "")
-            rel_id = rel_id.split("/")[-1] if "/" in rel_id else rel_id
-            #get work item type from the url and check if it's a bug
-            is_bug = self.test_case_service.get_work_item(rel_id)
-            if is_bug.get("fields", {}).get("System.WorkItemType", "").lower() == "bug":
-                bug_id = self._extract_bug_id(relation["url"])
+            # Extract work item ID from the relation URL
+            # URL format: https://dev.azure.com/org/project/_apis/wit/workitems/{id}
+            url = relation.get("url", "")
+            
+            if not url:
+                continue
+            
+            # Extract the work item ID from the URL
+            try:
+                bug_id = self._extract_bug_id(url)
+            except (IndexError, ValueError):
+                continue
+            
+            # Skip if not a valid numeric ID
+            if not bug_id or not bug_id.isdigit():
+                continue
+            
+            # Fetch the work item to check if it's a bug
+            try:
+                work_item = self.test_case_service.get_work_item(int(bug_id))
+            except Exception:
+                continue
+            
+            work_item_type = work_item.get("fields", {}).get("System.WorkItemType", "")
+            
+            if work_item_type.lower() == "bug":
                 bug = self._fetch_bug_details(
                     bug_id,
                     test_case_name or str(test_case_id),
