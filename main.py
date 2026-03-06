@@ -39,7 +39,11 @@ class BugReportGenerator:
         self.test_case_service = TestCaseService(self.client)
         
         # Initialize extractor and generator
-        self.bug_extractor = BugExtractor(self.test_case_service)
+        self.bug_extractor = BugExtractor(
+            self.test_case_service,
+            self.config.org,
+            self.config.project
+        )
         self.report_generator = ReportGenerator(self.config.reports_dir)
         
         # Get today's date

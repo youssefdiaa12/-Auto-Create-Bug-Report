@@ -59,9 +59,11 @@ class ReportGenerator:
         """
         rows = ""
         for bug in bugs:
+            # Create clickable link for bug URL
+            bug_url = bug.url if bug.url else f"#{bug.id}"
             rows += f"""
             <tr>
-                <td>{bug.id}</td>
+                <td><a href="{bug_url}" target="_blank">{bug.id}</a></td>
                 <td>{self._escape_html(bug.title)}</td>
                 <td>{bug.state}</td>
                 <td>{bug.severity}</td>
@@ -84,6 +86,8 @@ class ReportGenerator:
         th, td {{ border: 1px solid #ddd; padding: 12px; text-align: left; }}
         th {{ background-color: #4CAF50; color: white; }}
         tr:nth-child(even) {{ background-color: #f2f2f2; }}
+        a {{ color: #4CAF50; text-decoration: none; }}
+        a:hover {{ text-decoration: underline; }}
     </style>
 </head>
 <body>
@@ -129,7 +133,7 @@ class ReportGenerator:
             writer = csv.writer(f)
             writer.writerow([
                 "Bug ID", "Title", "State", "Severity",
-                "Assigned To", "Linked Test Case", "Test Suite"
+                "Assigned To", "Linked Test Case", "Test Suite", "Bug URL"
             ])
 
             for bug in bugs:
@@ -140,7 +144,8 @@ class ReportGenerator:
                     bug.severity,
                     bug.assigned_to,
                     bug.linked_test_case,
-                    bug.test_suite
+                    bug.test_suite,
+                    bug.url
                 ])
 
         print(f"Generated: {filename}")

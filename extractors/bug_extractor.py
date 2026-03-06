@@ -17,6 +17,7 @@ class Bug:
     assigned_to: str
     linked_test_case: str
     test_suite: str
+    url: str = ""
 
     def to_dict(self) -> Dict[str, str]:
         """Convert Bug to dictionary."""
@@ -27,7 +28,8 @@ class Bug:
             "severity": self.severity,
             "assigned_to": self.assigned_to,
             "linked_test_case": self.linked_test_case,
-            "test_suite": self.test_suite
+            "test_suite": self.test_suite,
+            "url": self.url
         }
 
 
@@ -41,9 +43,12 @@ class BugExtractor:
         "System.LinkTypes.Dependency"
     ]
 
-    def __init__(self, test_case_service: TestCaseService):
+    def __init__(self, test_case_service: TestCaseService, org: str, project: str):
         """Initialize the Bug Extractor with a Test Case service."""
         self.test_case_service = test_case_service
+        self.org = org
+        self.project = project
+        self._base_url = f"https://dev.azure.com/{org}/{project}"
 
     def extract_from_test_case(
         self,
@@ -155,6 +160,9 @@ class BugExtractor:
             work_item = self.test_case_service.get_work_item(int(bug_id))
             fields = work_item.get("fields", {})
 
+            # Generate the bug URL
+            bug_url = f"{self._base_url}/_workitems/edit/{bug_id}"
+
             return Bug(
                 id=bug_id,
                 title=fields.get("System.Title", "Unknown"),
@@ -162,7 +170,8 @@ class BugExtractor:
                 severity=fields.get("Microsoft.VSTS.Common.Severity", "Unknown"),
                 assigned_to=self._get_assigned_to(fields),
                 linked_test_case=linked_test_case,
-                test_suite=test_suite
+                test_suite=test_suite,
+                url=bug_url
             )
         except Exception:
             return None
